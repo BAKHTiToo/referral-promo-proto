@@ -624,6 +624,8 @@
     // обёртки страницы не прокручиваются (scrollIntoView, фокус): иначе телефон в рамке «уезжает» вверх
     for (const el of [document.querySelector('.main'), document.querySelector('.layout'), document.body, document.documentElement]) el.addEventListener('scroll', () => { if (el.scrollTop || el.scrollLeft) { el.scrollTop = 0; el.scrollLeft = 0; } }, { passive: true });
     window.addEventListener('scroll', () => { if (scrollY || scrollX) scrollTo(0, 0); }, { passive: true });
+    // вертикальные списки не уезжают вбок (контент шире экрана из-за каруселей; тап/фокус прокручивал их по X)
+    document.addEventListener('scroll', e => { const t = e.target; if (t && t.classList && (t.classList.contains('vscroll') || t.classList.contains('scroller')) && t.scrollLeft && getComputedStyle(t).overflowX === 'hidden') t.scrollLeft = 0; }, { capture: true, passive: true });
     window.addEventListener('resize', fit);
     window.addEventListener('orientationchange', () => setTimeout(fit, 200));
     if (window.visualViewport) visualViewport.addEventListener('resize', fit);
