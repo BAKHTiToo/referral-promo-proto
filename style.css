@@ -40,6 +40,8 @@ body.phone.cut-sb .screen { --sbx: var(--sb, 0px); }
 img.n { display: block; object-fit: fill; user-select: none; -webkit-user-drag: none; }
 .t { white-space: pre-wrap; overflow-wrap: break-word; -webkit-font-smoothing: antialiased; font-kerning: normal; }
 .t.single { white-space: pre; }
+.t.free { display: flex; justify-content: center; overflow: visible; }
+.t.free .ti { white-space: pre; flex: none; }
 .t.ell .ti { white-space: pre; text-overflow: ellipsis; display: block !important; width: calc(100% + 8px); }
 .ti { display: block; }
 .hot { cursor: pointer; }

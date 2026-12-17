@@ -67,7 +67,9 @@
     } else inner.textContent = n.text;
     el.appendChild(inner);
     if (n.ar || n.h < lineH * 1.6) el.classList.add('single');
-    if (n.tt) { inner.style.display = '-webkit-box'; inner.style.webkitLineClamp = n.tt; inner.style.webkitBoxOrient = 'vertical'; inner.style.overflow = 'hidden'; if (n.tt === 1) el.classList.add('ell'); }
+    const free = n.ar && n.ta === 'C';   // однострочный по центру (авто-ширина): системный шрифт шире — расходится в обе стороны, без обрезки
+    if (free) el.classList.add('free');
+    if (n.tt && !free) { inner.style.display = '-webkit-box'; inner.style.webkitLineClamp = n.tt; inner.style.webkitBoxOrient = 'vertical'; inner.style.overflow = 'hidden'; if (n.tt === 1) el.classList.add('ell'); }
     if (n.tv === 'C' || n.tv === 'B') { el.style.display = 'flex'; el.style.flexDirection = 'column'; el.style.justifyContent = n.tv === 'C' ? 'center' : 'flex-end'; }
   }
 
@@ -102,12 +104,20 @@
       if (isImg) el.style.filter = sh.filter(s => !s.startsWith('inset')).map(s => `drop-shadow(${s.split(' ').slice(0, 3).join(' ')} ${s.split(' ').slice(4).join(' ')})`).join(' ');
       else el.style.boxShadow = sh.join(', ');
     }
-    if (n.clip) el.style.overflow = 'hidden';
+    if (n.clip && !(n.c && n.c.length === 1 && n.c[0].text !== undefined && n.c[0].ar && n.c[0].ta === 'C')) el.style.overflow = 'hidden';
     if (n.scroll === 'HORIZONTAL') { el.style.overflowX = 'auto'; el.style.overflowY = 'hidden'; el.classList.add('hscroll'); }
     if (n.scroll === 'VERTICAL' && n.clip) { el.style.overflowY = 'auto'; el.style.overflowX = 'hidden'; el.classList.add('vscroll'); }
     if (n.scroll === 'BOTH' && n.clip) { el.style.overflow = 'auto'; el.classList.add('vscroll'); }
     if (n.hs) for (const h of n.hs) ctx.bind(el, h);
     if (n.c) for (const c of n.c) el.appendChild(renderNode(c, n.x, n.y, ctx));
+    if (n.scroll === 'VERTICAL' && n.clip && n.c && n.c.length && n.y + n.h > 760) {
+      // нижний отступ под home indicator: последний блок («Подробнее») не уходит под полоску
+      const sp = document.createElement('div');
+      sp.className = 'n vpad';
+      sp.style.left = '0'; sp.style.width = '1px'; sp.style.height = px(34);
+      sp.style.top = px(Math.max(...n.c.map(c => c.y + c.h)) - n.y);
+      el.appendChild(sp);
+    }
     return el;
   }
 
@@ -189,6 +199,7 @@
       if (k === '@history') { const h = st.history || {}; return h[st.historyDefault] || h.pending || h.success || h.rejected || null; }
       if (k && k.startsWith('@hist:')) { const h = st.history || {}; return h[k.slice(6)] || h[st.historyDefault] || null; }
       if (k === '@promoDetail') return FLOW.promoDetail[this.stage];
+      if (k && k[0] === '@' && FLOW[k.slice(1)] && typeof FLOW[k.slice(1)] === 'object') return FLOW[k.slice(1)][this.stage] || null;
       return k;
     },
 
@@ -279,6 +290,11 @@
       if (prev.scroll) el.querySelectorAll('.scroller, .vscroll').forEach((s, i) => { if (prev.scroll[i]) s.scrollTop = prev.scroll[i]; });
       animate(cur.el, el, 'pushback').then(() => cur.el && cur.el.remove());
       prev.el = el;
+      if (prev.reopen) {
+        // пришли из шторки — шторка остаётся раскрытой, как была
+        const ks = prev.reopen; prev.reopen = null;
+        ks.forEach(k => { if (!SCREENS[k]) return; this.openOverlay(k); this.overlays[this.overlays.length - 1].classList.add('instant', 'in'); });
+      }
       syncUrl(prev.key);
       syncPanel();
     },
@@ -354,6 +370,7 @@
           // сохранить скролл текущего экрана для «назад»
           const cur = this.top();
           if (cur && cur.el && !a.keep) cur.scroll = [...cur.el.querySelectorAll('.scroller, .vscroll')].map(s => s.scrollTop);
+          if (cur && !a.keep) cur.reopen = this.overlays.length ? this.overlays.map(o => o._key) : null;
           if (k === '00' || k === this.resolve('@main')) {
             // возврат на уже открытый экран стека — как «назад»
             const idx = this.stack.findIndex(s => s.key === k);
