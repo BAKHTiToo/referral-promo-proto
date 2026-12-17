@@ -621,6 +621,9 @@
       const modz = app.device.querySelectorAll('.mod-zone'); if (phone) modz.forEach(z => z.remove());
       syncPanel();
     };
+    // обёртки страницы не прокручиваются (scrollIntoView, фокус): иначе телефон в рамке «уезжает» вверх
+    for (const el of [document.querySelector('.main'), document.querySelector('.layout'), document.body, document.documentElement]) el.addEventListener('scroll', () => { if (el.scrollTop || el.scrollLeft) { el.scrollTop = 0; el.scrollLeft = 0; } }, { passive: true });
+    window.addEventListener('scroll', () => { if (scrollY || scrollX) scrollTo(0, 0); }, { passive: true });
     window.addEventListener('resize', fit);
     window.addEventListener('orientationchange', () => setTimeout(fit, 200));
     if (window.visualViewport) visualViewport.addEventListener('resize', fit);
