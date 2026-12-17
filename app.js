@@ -134,19 +134,33 @@
     if (tree.f) paintCss(el, tree.f, tree, false);
     const timers = [];
     const ctx = { bind: (node, h) => bindHotspot(node, h, timers) };
+    const FH = META[key].h;
+    if (tree.sbh) el.style.setProperty('--sb', px(tree.sbh));
+    el._topc = tree.topc;
     const scroller = document.createElement('div');
-    scroller.className = 'scroller' + (tree.scroll === 'VERTICAL' ? ' v' : '');
+    scroller.className = 'scroller v';   // корневой скролл всегда: на телефоне экран бывает ниже 812
     const content = document.createElement('div');
     content.className = 'content';
-    let bottom = META[key].h;
+    let bottom = FH, fills = 0, bottomRest = 0;
     const fixedLayer = document.createElement('div');
     fixedLayer.className = 'fixed';
     for (const c of tree.c || []) {
-      if (c.fixed) { fixedLayer.appendChild(renderNode(c, 0, 0, ctx)); continue; }
-      content.appendChild(renderNode(c, 0, 0, ctx));
+      const node = renderNode(c, 0, 0, ctx);
+      if (c.fixed) {
+        // нижние закреплённые (таббар, индикатор «домой», кнопка внизу, оверлей во весь кадр) — прижаты к низу окна
+        if (c.y + c.h / 2 > FH / 2 || c.h >= 700) { node.style.top = 'auto'; node.style.bottom = px(FH - (c.y + c.h)); }
+        fixedLayer.appendChild(node); continue;
+      }
+      // вложенный вертикальный скролл до низа кадра (VerticalListWrapper SuperApp): высота = по окну
+      if (FH <= 813 && c.clip && (c.scroll === 'VERTICAL' || c.scroll === 'BOTH') && c.y + c.h >= FH - 40 && c.h > 200) {
+        node.style.height = `calc(var(--hv, 812px) + var(--sbx, 0px) - ${px(c.y)})`;
+        fills++;
+      } else bottomRest = Math.max(bottomRest, c.clip ? c.y + c.h : maxBottom(c));
+      content.appendChild(node);
       if (!c.clip) bottom = Math.max(bottom, maxBottom(c));
     }
-    content.style.height = px(tree.scroll === 'VERTICAL' ? bottom : META[key].h);
+    if (fills) content.style.height = `max(calc(var(--hv, 812px) + var(--sbx, 0px)), ${px(bottomRest)})`;
+    else content.style.height = `max(calc(var(--hv, 812px) + var(--sbx, 0px)), ${px(tree.scroll === 'VERTICAL' ? bottom : FH)})`;
     scroller.appendChild(content);
     el.appendChild(scroller);
     el.appendChild(fixedLayer);
@@ -172,7 +186,8 @@
       const st = FLOW.stages[this.stage] || {};
       if (k === '@main') return st.main;
       if (k === '@detail') return st.detail;
-      if (k === '@history') { const h = st.history || {}; return h.pending || h.success || h.rejected || null; }
+      if (k === '@history') { const h = st.history || {}; return h[st.historyDefault] || h.pending || h.success || h.rejected || null; }
+      if (k && k.startsWith('@hist:')) { const h = st.history || {}; return h[k.slice(6)] || h[st.historyDefault] || null; }
       if (k === '@promoDetail') return FLOW.promoDetail[this.stage];
       return k;
     },
@@ -181,9 +196,9 @@
       this.stage = start.stage;
       this.reset();
       const keys = start.stack.map(k => this.resolve(k)).filter(Boolean);
+      this.startId = start.id;
       keys.forEach((k, i) => { if (i < keys.length - 1) this.stack.push({ key: k, el: null }); });
       this.show(keys[keys.length - 1], 'none');
-      this.startId = start.id;
       syncPanel();
     },
 
@@ -197,10 +212,12 @@
     setStage(s, keepKind = true) {
       const cur = this.top();
       const kind = cur && this.kindOf(cur.key);
+      this._prevStage = this.stage;
       this.stage = s;
       this.closeAllOverlays(true);
       if (keepKind && cur) {
-        const target = this.resolve('@' + kind) || this.resolve('@main');
+        let target = this.resolve('@' + kind) || this.resolve('@main');
+        if (kind === 'history') { const prevSt = FLOW.stages[this._prevStage] || {}; const tab = Object.keys(prevSt.history || {}).find(t => prevSt.history[t] === cur.key); const h = (FLOW.stages[s] || {}).history || {}; if (tab && h[tab]) target = h[tab]; }
         // стек: главный банка → главный рефералки → текущий
         const base = ['00', this.resolve('@main')];
         this.reset();
@@ -246,7 +263,7 @@
       if (opts.replace && prev) this.stack[this.stack.length - 1] = { key, el };
       else this.stack.push({ key, el });
       this.armTimers(el);
-      history.replaceState(null, '', '#' + key);
+      syncUrl(key);
       syncPanel();
     },
 
@@ -262,7 +279,7 @@
       if (prev.scroll) el.querySelectorAll('.scroller, .vscroll').forEach((s, i) => { if (prev.scroll[i]) s.scrollTop = prev.scroll[i]; });
       animate(cur.el, el, 'pushback').then(() => cur.el && cur.el.remove());
       prev.el = el;
-      history.replaceState(null, '', '#' + prev.key);
+      syncUrl(prev.key);
       syncPanel();
     },
 
@@ -271,7 +288,12 @@
       layer.className = 'overlay bottom dim';
       const sheet = buildScreen(key);
       sheet.classList.add('sheet');
-      sheet.style.height = px(META[key] ? Math.min(META[key].h, H) : H);
+      const hvNow = app.hv || H;
+      const mh = META[key] ? META[key].h : H;
+      const GAP = 44;   // над высокой шторкой остаётся полоса затемнения: тап мимо закрывает
+      const shH = Math.min(mh, hvNow - GAP);
+      sheet.style.height = px(shH); sheet.style.setProperty('--hv', px(shH));
+      if (mh > hvNow - GAP) sheet.classList.add('tall');
       layer.appendChild(sheet);
       layer.addEventListener('click', e => { if (e.target === layer) this.closeTop(); });
       addGrabberDrag(sheet, layer);
@@ -367,6 +389,7 @@
 
   // модератор: тап по статус-бару (9:41) — следующий этап; на этапе 3 левая половина → финал А, правая → финал Б
   function addModeratorZone(el) {
+    if (document.body.classList.contains('phone')) return;
     const z = document.createElement('div');
     z.className = 'mod-zone';
     z.title = 'Модератор: следующий этап';
@@ -376,11 +399,24 @@
 
   // свайп шторки вниз за верхнюю часть
   function addGrabberDrag(sheet, layer) {
-    let y0 = null, dy = 0;
-    sheet.addEventListener('pointerdown', e => { const r = sheet.getBoundingClientRect(); if ((e.clientY - r.top) / (r.height / sheet.offsetHeight) > 40) return; y0 = e.clientY; dy = 0; sheet.style.transition = 'none'; sheet.setPointerCapture(e.pointerId); });
-    sheet.addEventListener('pointermove', e => { if (y0 === null) return; dy = Math.max(0, e.clientY - y0); sheet.style.transform = `translateY(${dy}px)`; });
-    const end = () => { if (y0 === null) return; y0 = null; sheet.style.transition = ''; sheet.style.transform = ''; if (dy > 80) app.closeTop(); };
-    sheet.addEventListener('pointerup', end); sheet.addEventListener('pointercancel', end);
+    const g = document.createElement('div');
+    g.className = 'grab';
+    sheet.appendChild(g);
+    let y0 = null, dy = 0, x0 = 0;
+    g.addEventListener('pointerdown', e => { y0 = e.clientY; x0 = e.clientX; dy = 0; sheet.style.transition = 'none'; g.setPointerCapture(e.pointerId); });
+    g.addEventListener('pointermove', e => { if (y0 === null) return; dy = Math.max(0, e.clientY - y0); sheet.style.transform = `translateY(${dy}px)`; });
+    const end = e => {
+      if (y0 === null) return; y0 = null; sheet.style.transition = ''; sheet.style.transform = '';
+      if (dy > 60) return app.closeTop();
+      if (e.type === 'pointerup' && dy < 6) {   // тап по крестику или кнопке под зоной
+        g.style.pointerEvents = 'none';
+        const under = document.elementFromPoint(x0, e.clientY);
+        g.style.pointerEvents = '';
+        if (under && under !== g) under.click();
+      }
+    };
+    g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
+    g.addEventListener('click', e => e.stopPropagation());
   }
 
   function toast(text) {
@@ -391,50 +427,241 @@
     setTimeout(() => { t.classList.remove('in'); setTimeout(() => t.remove(), 300); }, 1800);
   }
 
-  // ---------- панель модератора ----------
-  function syncPanel() {
-    document.querySelectorAll('[data-start]').forEach(b => b.classList.toggle('on', b.dataset.start === app.startId));
-    document.querySelectorAll('[data-stage]').forEach(b => b.classList.toggle('on', b.dataset.stage === app.stage));
-    const cur = app.top();
-    const lbl = document.querySelector('.now');
-    if (lbl) lbl.textContent = (cur ? (META[cur.key] ? META[cur.key].name : cur.key) : '') + (app.overlays.length ? ' + ' + (META[app.overlays[app.overlays.length - 1]._key] || {}).name : '');
+  function syncUrl(key) {
+    const q = new URLSearchParams(location.search);
+    const sid = app.startId || 'z1';
+    q.set('t', /^z\d$/.test(sid) ? sid.slice(1) : sid);
+    const st = FLOW.starts.find(s => s.id === sid);
+    if (st && st.stage !== app.stage) q.set('stage', app.stage); else q.delete('stage');
+    try { history.replaceState(history.state, '', '?' + q.toString() + '#' + (key || (app.top() || {}).key || '')); } catch (e) { /* file:// */ }
   }
+
+  // ---------- панель модератора ----------
+  const STAGE_NAME = { A: 'А', B: 'Б' };
+  const taskLabel = id => { const m = /^z(\d)$/.exec(id || ''); return m ? 'Задание ' + m[1] : 'Показ'; };
+  function syncPanel() {
+    const b = document.body;
+    document.querySelectorAll('[data-start]').forEach(x => x.classList.toggle('on', x.dataset.start === app.startId));
+    document.querySelectorAll('[data-stage]').forEach(x => x.classList.toggle('on', x.dataset.stage === app.stage));
+    const cur = app.top();
+    const name = (cur ? (META[cur.key] ? META[cur.key].name : cur.key) : '') + (app.overlays.length ? ' + ' + ((META[app.overlays[app.overlays.length - 1]._key] || {}).name || '') : '');
+    document.querySelectorAll('.now').forEach(l => l.textContent = name);
+    const t = document.querySelector('.pbar-task'); if (t) t.textContent = taskLabel(app.startId);
+    const r = document.querySelector('.pbar-r'); if (r) r.textContent = 'э' + (STAGE_NAME[app.stage] || app.stage);
+    const sn = document.querySelector('.m-stage-name'); if (sn) sn.textContent = (FLOW.stages[app.stage] || {}).label || '';
+    b.classList.toggle('stage3', app.stage === '3');
+    // цвет верха: системная полоска браузера сливается с шапкой экрана
+    const topc = b.classList.contains('phone') && !b.classList.contains('clean') ? '#000000' : ((cur && cur.el && cur.el._topc) || '#000000');
+    const mt = document.querySelector('meta[name="theme-color"]'); if (mt) mt.content = topc;
+    if (b.classList.contains('phone')) b.style.background = topc;
+  }
+
+  // след тапов для модератора: первый тап задания и последние 10
+  const trace = { first: null, list: [] };
+  function logTap(e) {
+    if (e.target.closest('.grab')) return;
+    const hot = e.target.closest('.hot');
+    const cur = app.top();
+    const scr = app.overlays.length ? (META[app.overlays[app.overlays.length - 1]._key] || {}).name : (cur && META[cur.key] ? META[cur.key].name : '');
+    const nm = hot ? (hot.dataset.n || '') : (e.target.dataset && e.target.dataset.n) || '';
+    const txt = (hot || e.target).textContent.replace(/\s+/g, ' ').trim().slice(0, 28);
+    const rec = { hit: !!hot, s: (scr || '').replace(/^Шторка · /, 'шт. ').slice(0, 26), n: txt || nm };
+    if (!trace.first) trace.first = rec;
+    trace.list.push(rec); if (trace.list.length > 10) trace.list.shift();
+    renderTrace();
+  }
+  function renderTrace() {
+    const row = (r, cls) => { const d = document.createElement('div'); d.className = (r.hit ? '' : 'miss ') + (cls || ''); d.textContent = (r.hit ? '✓ ' : '✗ мимо · ') + r.s + ' → ' + r.n; return d; };
+    document.querySelectorAll('.trace').forEach(box => {
+      box.textContent = '';
+      if (!trace.first) { box.textContent = 'пока нет'; return; }
+      const f = row(trace.first, 'first'); f.textContent = 'Первый: ' + f.textContent; box.appendChild(f);
+      trace.list.slice().reverse().forEach(r => box.appendChild(row(r)));
+    });
+  }
+
+  // лист модератора (телефон)
+  function openSheet() { document.body.classList.add('msheet-open'); syncPanel(); }
+  function closeSheet() { const s = document.querySelector('.msheet'); s.style.transform = ''; document.body.classList.remove('msheet-open'); }
+  function setMod(open) { document.body.classList.toggle('mod-open', open); try { sessionStorage.setItem('protoMod', open ? '1' : '0'); } catch (e) { } }
 
   function init() {
     app.device = document.querySelector('.device');
+    const q = new URLSearchParams(location.search);
+    const body = document.body;
+    if (q.get('ui') === '0') body.classList.add('clean');
+    if (q.get('hints') === '1') body.classList.add('hints-on');
+    const begin = s => { trace.first = null; trace.list = []; renderTrace(); app.begin(s); body.classList.remove('menu-open'); };
+
+    // десктоп: панель слева
     const list = document.querySelector('.starts'), extra = document.querySelector('.starts-extra');
+    const mTasks = document.querySelector('.m-tasks'), mExtra = document.querySelector('.m-extra');
     for (const s of FLOW.starts) {
       const b = document.createElement('button');
       b.innerHTML = '<b></b><span></span>';
       b.querySelector('b').textContent = s.label; b.querySelector('span').textContent = s.hint || FLOW.stages[s.stage].label;
       b.dataset.start = s.id;
-      b.addEventListener('click', () => { app.begin(s); document.body.classList.remove('menu-open'); });
+      b.addEventListener('click', () => begin(s));
       (s.extra ? extra : list).appendChild(b);
+      // телефон: задания без подписей сценария; доп. старты — только в «Для модератора»
+      const m = document.createElement('button'); m.type = 'button'; m.dataset.start = s.id;
+      m.textContent = s.extra ? s.label : taskLabel(s.id);
+      m.addEventListener('click', () => { begin(s); closeSheet(); });
+      (s.extra ? mExtra : mTasks).appendChild(m);
     }
-    const stg = document.querySelector('.stages');
+    const stg = document.querySelector('.stages'), mStg = document.querySelector('.m-stages');
     for (const [id, st] of Object.entries(FLOW.stages)) {
-      const b = document.createElement('button');
-      b.textContent = { A: 'А', B: 'Б' }[id] || id; b.title = st.label; b.dataset.stage = id;
-      b.addEventListener('click', () => app.setStage(id));
-      stg.appendChild(b);
+      for (const box of [stg, mStg]) {
+        const b = document.createElement('button'); b.type = 'button';
+        b.textContent = STAGE_NAME[id] || id; b.title = st.label; b.dataset.stage = id;
+        b.addEventListener('click', () => app.setStage(id));
+        box.appendChild(b);
+      }
     }
-    document.querySelector('.menu-toggle').addEventListener('click', () => document.body.classList.toggle('menu-open'));
-    document.querySelector('.hints').addEventListener('change', e => document.body.classList.toggle('show-hot', e.target.checked));
-    app.device.addEventListener('click', e => {
-      if (e.target.closest('.hot') || e.target.closest('.placeholder') || e.target.closest('.mod-zone')) return;
-      document.body.classList.add('flash'); setTimeout(() => document.body.classList.remove('flash'), 400);
+    document.querySelector('.menu-toggle').addEventListener('click', () => body.classList.toggle('menu-open'));
+    const syncOpts = () => { document.querySelectorAll('.opt-hot').forEach(x => x.checked = body.classList.contains('show-hot')); document.querySelectorAll('.opt-hints').forEach(x => x.checked = body.classList.contains('hints-on')); };
+    document.querySelectorAll('.opt-hot').forEach(x => x.addEventListener('change', e => { body.classList.toggle('show-hot', e.target.checked); syncOpts(); }));
+    document.querySelectorAll('.opt-hints').forEach(x => x.addEventListener('change', e => { body.classList.toggle('hints-on', e.target.checked); syncOpts(); }));
+    syncOpts();
+
+    // полоска и лист
+    document.querySelector('.pbar-pill').addEventListener('click', openSheet);
+    document.querySelector('.msheet-dim').addEventListener('click', closeSheet);
+    document.querySelector('.msheet-x').addEventListener('click', closeSheet);
+    document.querySelector('.m-restart').addEventListener('click', () => { const s = FLOW.starts.find(x => x.id === app.startId) || FLOW.starts[0]; begin(s); closeSheet(); });
+    let modOpen = q.get('mod') === '1'; try { if (sessionStorage.getItem('protoMod') === '1') modOpen = true; } catch (e) { }
+    setMod(modOpen);
+    document.querySelector('.m-mod-toggle').addEventListener('click', () => setMod(!body.classList.contains('mod-open')));
+    document.querySelector('.m-next').addEventListener('click', () => { app.nextStage(); closeSheet(); });
+    document.querySelectorAll('.m-final button').forEach(b => b.addEventListener('click', () => { app.setStage(b.dataset.final); closeSheet(); }));
+    document.querySelector('.m-copy').addEventListener('click', e => {
+      const url = location.href.split('#')[0];
+      const done = () => { e.target.textContent = 'Ссылка скопирована'; setTimeout(() => e.target.textContent = 'Скопировать ссылку на это состояние', 1500); };
+      if (navigator.clipboard) navigator.clipboard.writeText(url).then(done, () => prompt('Ссылка', url)); else prompt('Ссылка', url);
     });
+    // свайп листа вниз за верх
+    (() => {
+      const sh = document.querySelector('.msheet'); let y0 = null, dy = 0;
+      for (const h of [sh.querySelector('.msheet-grab'), sh.querySelector('.msheet-head')]) {
+        h.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; y0 = e.clientY; dy = 0; sh.style.transition = 'none'; h.setPointerCapture(e.pointerId); });
+        h.addEventListener('pointermove', e => { if (y0 === null) return; dy = Math.max(0, e.clientY - y0); sh.style.transform = `translateY(${dy}px)`; });
+        const end = () => { if (y0 === null) return; y0 = null; sh.style.transition = ''; if (dy > 60) closeSheet(); else sh.style.transform = ''; };
+        h.addEventListener('pointerup', end); h.addEventListener('pointercancel', end);
+      }
+    })();
+    // без полоски (?ui=0): лист — долгое касание двумя пальцами 0,7 с
+    (() => {
+      let t = null, p0 = null;
+      document.addEventListener('touchstart', e => {
+        if (e.touches.length !== 2) { clearTimeout(t); t = null; return; }
+        p0 = [...e.touches].map(x => [x.clientX, x.clientY]);
+        t = setTimeout(() => { t = null; openSheet(); }, 700);
+      }, { passive: true });
+      document.addEventListener('touchmove', e => {
+        if (!t || !p0) return;
+        if ([...e.touches].some((x, i) => p0[i] && Math.hypot(x.clientX - p0[i][0], x.clientY - p0[i][1]) > 10)) { clearTimeout(t); t = null; }
+      }, { passive: true });
+      document.addEventListener('touchend', () => { clearTimeout(t); t = null; }, { passive: true });
+    })();
+    document.addEventListener('gesturestart', e => e.preventDefault());
+    document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
+
+    // тап мимо: подсветка зон только с подсказками (?hints=1 или тумблер)
+    app.device.addEventListener('click', e => {
+      logTap(e);
+      if (!body.classList.contains('hints-on')) return;
+      if (e.target.closest('.hot') || e.target.closest('.placeholder') || e.target.closest('.mod-zone')) return;
+      body.classList.add('flash'); setTimeout(() => body.classList.remove('flash'), 400);
+    }, true);
+
+    // десктоп: клавиши 1/2/3 — задания, ← → — этап, H — зоны
+    document.addEventListener('keydown', e => {
+      if (e.target.closest && e.target.closest('input, textarea')) return;
+      const z = FLOW.starts.find(s => s.id === 'z' + e.key);
+      if (z) return begin(z);
+      const order = Object.keys(FLOW.stages), i = order.indexOf(app.stage);
+      if (e.key === 'ArrowRight' && i < order.length - 1) app.setStage(order[i + 1]);
+      if (e.key === 'ArrowLeft' && i > 0) app.setStage(order[i - 1]);
+      if (e.key === 'h' || e.key === 'H' || e.key === 'р' || e.key === 'Р') { body.classList.toggle('show-hot'); syncOpts(); }
+      if (e.key === 'Escape') { if (body.classList.contains('msheet-open')) closeSheet(); else app.back(); }
+    });
+
+    // размер: на телефоне — по ширине окна, высота — сколько влезло; на десктопе — телефон в рамке по центру
+    const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
     const fit = () => {
-      const phone = window.innerWidth < 500;
-      const s = phone ? Math.min(window.innerWidth / W, window.innerHeight / H) : Math.min(1, (window.innerHeight - 24) / H, (window.innerWidth - (window.innerWidth > 900 ? 340 : 0) - 24) / W);
-      document.documentElement.style.setProperty('--scale', s);
-      document.body.classList.toggle('phone', phone);
+      const vv = window.visualViewport;
+      const vw = Math.round(vv ? vv.width : innerWidth), vh = Math.round(vv ? vv.height : innerHeight);
+      const coarse = matchMedia('(pointer: coarse)').matches;
+      const land = coarse && vw > vh && vh < 500;
+      const phone = !land && vw < 600 && vh >= vw;
+      body.classList.toggle('landscape', land);
+      body.classList.toggle('phone', phone);
+      body.classList.toggle('standalone', standalone);
+      const root = document.documentElement;
+      if (phone) {
+        body.classList.add('cut-sb');
+        const pb = document.querySelector('.pbar');
+        const bar = body.classList.contains('clean') ? (standalone ? 0 : 0) : (pb.offsetHeight || 32);
+        let sc = vw / W, hv = (vh - bar) / sc, dx = 0;
+        if (hv < 480) { sc = Math.min(vw / W, (vh - bar) / H); hv = H; dx = (vw - W * sc) / 2; }   // совсем низкое окно: вписать целиком
+        app.hv = hv;
+        root.style.setProperty('--scale', sc);
+        root.style.setProperty('--hv', px(hv));
+        root.style.setProperty('--bar', bar + 'px');
+        root.style.setProperty('--dx', px(dx));
+      } else {
+        body.classList.remove('cut-sb');
+        app.hv = H;
+        root.style.setProperty('--hv', H + 'px');
+        const s = Math.min(1, (vh - 32) / H, (vw - (vw > 900 ? 340 : 0) - 32) / W);
+        root.style.setProperty('--scale', s);
+      }
+      // открытые шторки — под новую высоту
+      app.overlays.forEach(o => { const k = o._key, sh = o.querySelector('.sheet'); if (!sh || !META[k]) return; const mh = META[k].h; const h = Math.min(mh, app.hv - 44); sh.style.height = px(h); sh.style.setProperty('--hv', px(h)); });
+      const modz = app.device.querySelectorAll('.mod-zone'); if (phone) modz.forEach(z => z.remove());
+      syncPanel();
     };
-    window.addEventListener('resize', fit); fit();
-    const q = new URLSearchParams(location.search);
+    window.addEventListener('resize', fit);
+    window.addEventListener('orientationchange', () => setTimeout(fit, 200));
+    if (window.visualViewport) visualViewport.addEventListener('resize', fit);
+    document.addEventListener('fullscreenchange', () => setTimeout(fit, 100));
+    fit();
+
+    // старт: ?t=1|2|3 (или id старта), &stage=
     const start = FLOW.starts.find(s => s.id === q.get('t') || s.id === 'z' + q.get('t')) || FLOW.starts[0];
     app.begin(start);
-    if (q.get('stage') && FLOW.stages[q.get('stage')]) app.setStage(q.get('stage'));
+    if (q.get('stage') && FLOW.stages[q.get('stage')] && q.get('stage') !== start.stage) app.setStage(q.get('stage'));
+    renderTrace();
+
+    // системный «назад» (свайп от края в Safari, кнопка Android) = шаг назад в прототипе
+    // запись-сторож кладём по жесту пользователя (Chrome пропускает записи без жеста); после «назад» — сразу (Safari) и ещё раз по следующему тапу
+    let armed = false;
+    const push = () => { try { history.pushState({ g: 1 }, '', location.href); } catch (e) { } };
+    const guard = () => { if (armed) return; push(); armed = true; };
+    document.addEventListener('click', guard, true);
+    document.addEventListener('pointerup', guard, true);
+    window.addEventListener('popstate', () => {
+      if (body.classList.contains('msheet-open')) closeSheet(); else app.back();
+      setTimeout(push, 0); armed = false;
+    });
+
+    // обложка «Начать»: на телефоне при первом открытии в сессии
+    let seen = false; try { seen = sessionStorage.getItem('protoCover') === '1'; } catch (e) { }
+    if (body.classList.contains('phone') && q.get('cover') !== '0' && !seen) {
+      body.classList.add('cover-on');
+      document.querySelector('.cover-k').textContent = taskLabel(app.startId);
+      document.querySelector('.cover-go').addEventListener('click', async () => {
+        body.classList.remove('cover-on');
+        try { sessionStorage.setItem('protoCover', '1'); } catch (e) { }
+        const ua = navigator.userAgent;
+        if (/Android/i.test(ua) && document.documentElement.requestFullscreen) {
+          try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch (e) { }
+          try { await screen.orientation.lock('portrait'); } catch (e) { }
+        }
+        try { if (navigator.wakeLock) navigator.wakeLock.request('screen'); } catch (e) { }
+        setTimeout(fit, 150);
+      });
+    }
   }
 
   window.ASSET = window.ASSET || (f => 'assets/' + f);

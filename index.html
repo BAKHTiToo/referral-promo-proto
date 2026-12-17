@@ -2,14 +2,21 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Прототип">
+<meta name="format-detection" content="telephone=no">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
 <title>Прототип · акции в рефералке · исследование</title>
-<link rel="stylesheet" href="style.css?v=1797504515">
+<link rel="stylesheet" href="style.css?v=1797507131">
 <script>window.ASSET=f=>"assets/"+f.replace(/\.png$/,".webp")</script>
-<script src="data.js?v=1797504515"></script>
-<script src="app.js?v=1797504515"></script>
+<script src="data.js?v=1797507131"></script>
+<script src="app.js?v=1797507131"></script>
 </head>
 <body>
 <div class="layout">
@@ -24,13 +31,59 @@
     <div class="label">Другие старты</div>
     <div class="starts-extra"></div>
     <div class="tools">
-      <label><input type="checkbox" class="hints"> Подсветить кликабельные зоны</label>
-      <div class="note">Модератору: тап по статус-бару (9:41) — следующий этап; на этапе 3 левая половина — финал А, правая — финал Б. Шторки закрываются тапом по затемнению или свайпом вниз.</div>
+      <label><input type="checkbox" class="opt-hot"> Показать все зоны</label>
+      <label><input type="checkbox" class="opt-hints"> Подсказка при тапе мимо</label>
+      <div class="note">Модератору: тап по статус-бару (9:41) — следующий этап; на этапе 3 левая половина — финал А, правая — финал Б. Клавиши: 1 / 2 / 3 — задания, ← → — этап, H — зоны. Шторки закрываются тапом по затемнению или свайпом вниз.</div>
+      <div class="label">Тапы (последние 10)</div>
+      <div class="trace"></div>
       <div class="now"></div>
     </div>
   </aside>
   <main class="main"><div class="device"><div class="stage"></div></div></main>
 </div>
-<button class="menu-toggle">Панель</button>
+<button class="menu-toggle" type="button">Панель</button>
+
+<!-- телефон: полоска прототипа сверху и лист модератора снизу -->
+<div class="pbar">
+  <span class="pbar-l">Прототип</span>
+  <button class="pbar-pill" type="button" aria-label="Задания и этапы"><span class="pbar-task">Задание 1</span><span class="pbar-caret">▾</span></button>
+  <span class="pbar-r"></span>
+</div>
+<div class="msheet-dim"></div>
+<div class="msheet" role="dialog" aria-label="Задания">
+  <div class="msheet-grab"><i></i></div>
+  <div class="msheet-head"><b>Задания</b><button class="msheet-x" type="button" aria-label="Закрыть">✕</button></div>
+  <div class="msheet-body">
+    <div class="m-tasks"></div>
+    <button class="m-restart" type="button">Начать задание заново</button>
+    <button class="m-mod-toggle" type="button"><span>Для модератора</span><i>▸</i></button>
+    <div class="m-mod">
+      <div class="m-label">Этап</div>
+      <div class="m-stages"></div>
+      <div class="m-stage-name"></div>
+      <button class="m-next" type="button">Следующий этап →</button>
+      <div class="m-final"><button type="button" data-final="A">Финал А →</button><button type="button" data-final="B">Финал Б →</button></div>
+      <div class="m-label">Другие старты</div>
+      <div class="m-extra"></div>
+      <label class="m-opt"><input type="checkbox" class="opt-hints"> Подсказка при тапе мимо</label>
+      <label class="m-opt"><input type="checkbox" class="opt-hot"> Показать все зоны</label>
+      <div class="m-label">Сейчас</div>
+      <div class="m-now now"></div>
+      <button class="m-copy" type="button">Скопировать ссылку на это состояние</button>
+      <div class="m-label">Тапы в задании (первый — сверху, последние 10 — ниже)</div>
+      <div class="trace"></div>
+    </div>
+  </div>
+</div>
+
+<div class="cover">
+  <div class="cover-in">
+    <div class="cover-t">Это прототип приложения</div>
+    <div class="cover-p">Пользуйтесь им как обычным приложением. Не все кнопки работают — это нормально.</div>
+    <button class="cover-go" type="button">Начать</button>
+    <div class="cover-k"></div>
+  </div>
+</div>
+<div class="rotate"><div>Поверните телефон вертикально</div></div>
 </body>
 </html>

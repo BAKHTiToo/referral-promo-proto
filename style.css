@@ -1,6 +1,7 @@
 :root { --scale: 1; --bg: #1e1e1e; --panel: #2a2a2c; --text: #f2f2f2; --muted: #9a9aa0; --accent: #ef3124; }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.4 -apple-system, system-ui, "Helvetica Neue", Arial, sans-serif; overflow: hidden; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.4 -apple-system, system-ui, "Helvetica Neue", Arial, sans-serif; overflow: hidden; overscroll-behavior: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; touch-action: pan-x pan-y; }
+html { height: 100dvh; } body { height: 100dvh; }
 .layout { display: flex; height: 100%; }
 .side { width: 320px; flex: none; padding: 20px; background: var(--panel); overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
 .side h1 { font-size: 17px; margin: 0; line-height: 1.3; }
@@ -21,11 +22,13 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .note { font-size: 12px; color: var(--muted); }
 .now { font-size: 11px; color: #6c6c72; }
 .menu-toggle { display: none; }
-.main { flex: 1; display: grid; place-items: center; min-width: 0; }
-.device { width: 375px; height: 812px; transform: scale(var(--scale)); transform-origin: center; border-radius: 44px; overflow: hidden; position: relative; background: #fff; box-shadow: 0 0 0 10px #0b0b0c, 0 0 0 11px #3a3a3d, 0 30px 80px rgba(0,0,0,.5); flex: none; }
+.main { flex: 1; position: relative; overflow: hidden; min-width: 0; }
+.device { position: absolute; left: 50%; top: 50%; width: 375px; height: var(--hv, 812px); transform: translate(-50%, -50%) scale(var(--scale)); transform-origin: center; border-radius: 44px; overflow: hidden; position: relative; background: #fff; box-shadow: 0 0 0 10px #0b0b0c, 0 0 0 11px #3a3a3d, 0 30px 80px rgba(0,0,0,.5); flex: none; }
 .stage { position: absolute; inset: 0; overflow: hidden; }
 
-.screen { position: absolute; left: 0; top: 0; width: 375px; height: 812px; overflow: hidden; background: #fff; }
+.screen { --sbx: 0px; position: absolute; left: 0; top: calc(-1 * var(--sbx)); width: 375px; height: calc(var(--hv, 812px) + var(--sbx)); overflow: hidden; background: #fff; }
+body.phone.cut-sb .screen { --sbx: var(--sb, 0px); }
+.overlay .sheet.screen { --sbx: 0px; top: auto; }
 .scroller { position: absolute; inset: 0; overflow: hidden; }
 .scroller.v, .vscroll { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
 .scroller::-webkit-scrollbar, .hscroll::-webkit-scrollbar, .vscroll::-webkit-scrollbar { display: none; }
@@ -40,7 +43,7 @@ img.n { display: block; object-fit: fill; user-select: none; -webkit-user-drag: 
 .t.ell .ti { white-space: pre; text-overflow: ellipsis; display: block !important; width: calc(100% + 8px); }
 .ti { display: block; }
 .hot { cursor: pointer; }
-.show-hot .hot, .flash .hot { outline: 2px solid rgba(23,128,255,.75); outline-offset: -2px; background-color: rgba(23,128,255,.08); }
+.show-hot .hot, .hints-on.flash .hot { outline: 2px solid rgba(23,128,255,.75); outline-offset: -2px; background-color: rgba(23,128,255,.08); }
 .mod-zone { position: absolute; left: 0; top: 0; width: 375px; height: 44px; z-index: 5; cursor: pointer; }
 .show-hot .mod-zone { background: rgba(255,170,0,.18); }
 .gone { opacity: 0 !important; transform: translateY(-30px); transition: opacity .3s, transform .3s; pointer-events: none; }
@@ -58,7 +61,8 @@ img.n { display: block; object-fit: fill; user-select: none; -webkit-user-drag: 
 
 .overlay { position: absolute; inset: 0; z-index: 10; display: flex; justify-content: center; align-items: flex-end; transition: background-color .28s ease-out; background: transparent; }
 .overlay.dim.in { background: rgba(0,0,0,.65); }
-.overlay .sheet { position: relative; transition: transform .3s cubic-bezier(.2,.8,.2,1); transform: translateY(100%); background: transparent; touch-action: none; }
+.overlay .sheet { position: relative; transition: transform .3s cubic-bezier(.2,.8,.2,1); transform: translateY(100%); background: transparent; touch-action: pan-y; }
+.overlay .sheet .grab { position: absolute; left: 0; right: 0; top: 0; height: 40px; z-index: 6; touch-action: none; }
 .overlay.in .sheet { transform: none; }
 .overlay.instant, .overlay.instant .sheet { transition: none; }
 .overlay.swap-out { opacity: 0; transition: opacity .2s; }
@@ -69,8 +73,82 @@ img.n { display: block; object-fit: fill; user-select: none; -webkit-user-drag: 
 .proto-toast { position: absolute; left: 50%; bottom: 60px; transform: translate(-50%, 20px); opacity: 0; z-index: 30; background: rgba(20,20,24,.92); color: #fff; padding: 10px 16px; border-radius: 14px; font: 15px/1.3 -apple-system, system-ui, sans-serif; transition: all .25s; white-space: nowrap; pointer-events: none; }
 .proto-toast.in { opacity: 1; transform: translate(-50%, 0); }
 
-@media (max-width: 900px) { .side { position: fixed; z-index: 50; inset: 0 auto 0 0; transform: translateX(-100%); transition: transform .25s; box-shadow: 0 0 40px rgba(0,0,0,.5); } .menu-open .side { transform: none; } .menu-toggle { display: block; position: fixed; z-index: 60; right: 12px; top: 12px; padding: 8px 12px; border-radius: 10px; border: 0; background: rgba(0,0,0,.6); color: #fff; font: inherit; } }
-body.phone .device { border-radius: 0; box-shadow: none; }
-body.phone .main { place-items: start center; }
-body.phone .device { transform-origin: top center; }
-body.phone .menu-toggle { top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + 2px); right: 2px; padding: 2px 8px; font-size: 11px; opacity: .35; }
+@media (max-width: 900px) { body:not(.phone) .side { position: fixed; z-index: 50; inset: 0 auto 0 0; transform: translateX(-100%); transition: transform .25s; box-shadow: 0 0 40px rgba(0,0,0,.5); } .menu-open .side { transform: none; } body:not(.phone) .menu-toggle { display: block; position: fixed; z-index: 60; right: 12px; top: 12px; padding: 8px 12px; border-radius: 10px; border: 0; background: rgba(0,0,0,.6); color: #fff; font: inherit; } }
+
+/* касания: без серых вспышек, лупы и выделения */
+.device, .device * { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.hot:not(.screen):active { opacity: .6; transition: opacity .1s; }
+.screen.hot:active { opacity: 1; }
+
+/* ---------- телефон: экран во весь вьюпорт ---------- */
+.pbar, .msheet, .msheet-dim, .cover, .rotate { display: none; }
+body.phone { position: fixed; inset: 0; background: #000; }
+body.phone .layout { display: block; height: 100%; }
+body.phone .side, body.phone .menu-toggle { display: none !important; }
+body.phone .main { position: absolute; inset: 0; overflow: hidden; }
+body.phone .device { left: var(--dx, 0px); top: var(--bar, 0px); transform: scale(var(--scale)); transform-origin: 0 0; border-radius: 0; box-shadow: none; }
+
+/* полоска прототипа: сверху, вне экрана приложения */
+body.phone:not(.clean) .pbar { display: flex; position: fixed; z-index: 70; left: 0; right: 0; top: 0; height: calc(32px + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) 10px 0; align-items: center; justify-content: space-between; background: #000; color: #8e8e93; font: 12px/16px -apple-system, system-ui, sans-serif; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+.pbar-l, .pbar-r { width: 64px; }
+.pbar-r { text-align: right; }
+.pbar-pill { height: 32px; min-width: 160px; padding: 0; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.pbar-pill::before { content: ""; position: absolute; }
+.pbar-task, .pbar-caret { font: 600 13px/16px -apple-system, system-ui, sans-serif; color: #fff; }
+.pbar-pill { position: relative; }
+.pbar-pill > span:first-child { background: #2c2c2e; height: 24px; line-height: 24px; padding: 0 6px 0 14px; border-radius: 12px 0 0 12px; }
+.pbar-pill > .pbar-caret { background: #2c2c2e; height: 24px; line-height: 24px; padding: 0 12px 0 2px; border-radius: 0 12px 12px 0; }
+.pbar-pill:active > span { background: #48484a; }
+
+/* лист модератора: тёмный, снизу */
+.msheet-dim { position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,.5); opacity: 0; pointer-events: none; transition: opacity .25s; }
+.msheet { position: fixed; z-index: 81; left: 0; right: 0; bottom: 0; max-height: 85vh; max-height: 85dvh; display: flex; flex-direction: column; background: #1c1c1e; color: #fff; border-radius: 16px 16px 0 0; transform: translateY(105%); transition: transform .28s cubic-bezier(.2,.8,.2,1); font: 15px/20px -apple-system, system-ui, sans-serif; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+body.phone .msheet, body.phone .msheet-dim { display: flex; }
+body.phone .msheet-dim { display: block; }
+body.msheet-open .msheet { transform: none; }
+body.msheet-open .msheet-dim { opacity: 1; pointer-events: auto; }
+.msheet-grab { height: 20px; flex: none; display: grid; place-items: center; touch-action: none; }
+.msheet-grab i { width: 36px; height: 5px; border-radius: 3px; background: #48484a; }
+.msheet-head { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 4px 0 16px; touch-action: none; }
+.msheet-head b { font-size: 17px; }
+.msheet-x { width: 44px; height: 44px; border: 0; background: transparent; color: #8e8e93; font-size: 18px; cursor: pointer; }
+.msheet-body { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 4px 16px calc(16px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 8px; }
+.m-tasks { display: flex; flex-direction: column; gap: 8px; }
+.m-tasks button, .m-restart, .m-mod-toggle, .m-next, .m-copy, .m-extra button, .m-final button { min-height: 56px; border: 0; border-radius: 12px; background: #2c2c2e; color: #fff; font: 600 16px/20px -apple-system, system-ui, sans-serif; text-align: left; padding: 0 16px; cursor: pointer; display: flex; align-items: center; justify-content: space-between; }
+.m-tasks button.on { background: #fff; color: #000; }
+.m-tasks button.on::after { content: "сейчас"; font-weight: 400; font-size: 13px; color: #6c6c70; }
+.m-restart { min-height: 48px; background: transparent; color: #0a84ff; font-weight: 400; padding: 0 4px; }
+.m-mod-toggle { min-height: 48px; background: transparent; color: #8e8e93; font-weight: 400; padding: 0 4px; border-top: 1px solid #2c2c2e; border-radius: 0; }
+.m-mod-toggle i { font-style: normal; transition: transform .2s; }
+.mod-open .m-mod-toggle i { transform: rotate(90deg); }
+.m-mod { display: none; flex-direction: column; gap: 8px; padding-bottom: 8px; }
+.mod-open .m-mod { display: flex; }
+.m-label { font-size: 12px; line-height: 16px; text-transform: uppercase; letter-spacing: .04em; color: #8e8e93; margin-top: 8px; }
+.m-stages { display: flex; gap: 6px; }
+.m-stages button { flex: 1; min-width: 44px; height: 48px; border: 0; border-radius: 10px; background: #2c2c2e; color: #fff; font: 600 16px/1 -apple-system, system-ui, sans-serif; cursor: pointer; }
+.m-stages button.on { background: #fff; color: #000; }
+.m-stage-name { font-size: 13px; color: #c7c7cc; min-height: 18px; }
+.m-next { min-height: 48px; justify-content: center; }
+.m-final { display: none; gap: 8px; }
+.m-final button { flex: 1; min-height: 48px; justify-content: center; }
+.stage3 .m-final { display: flex; } .stage3 .m-next { display: none; }
+.m-extra { display: flex; flex-direction: column; gap: 6px; }
+.m-extra button { min-height: 44px; font-weight: 400; font-size: 15px; }
+.m-extra button.on { background: #48484a; }
+.m-opt { display: flex; align-items: center; gap: 10px; min-height: 44px; color: #c7c7cc; }
+.m-opt input { width: 22px; height: 22px; }
+.m-now { font-size: 13px; color: #c7c7cc; }
+.m-copy { min-height: 44px; font-weight: 400; font-size: 15px; color: #0a84ff; justify-content: center; }
+.trace { font: 12px/16px ui-monospace, Menlo, monospace; color: #c7c7cc; display: flex; flex-direction: column; gap: 2px; }
+.trace .miss { color: #ff9f0a; } .trace .first { color: #fff; font-weight: 600; }
+
+/* обложка «Начать» */
+body.phone.cover-on .cover, body.cover-on .cover { display: flex; position: fixed; inset: 0; z-index: 90; background: #fff; color: #0a0a10; align-items: center; justify-content: center; padding: 24px; font-family: -apple-system, system-ui, sans-serif; }
+.cover-in { max-width: 340px; display: flex; flex-direction: column; gap: 12px; text-align: center; }
+.cover-t { font-size: 24px; line-height: 30px; font-weight: 700; }
+.cover-p { font-size: 17px; line-height: 22px; color: #3c3c43; }
+.cover-go { margin-top: 16px; height: 56px; border: 0; border-radius: 28px; background: #0a0a10; color: #fff; font: 600 17px/1 -apple-system, system-ui, sans-serif; cursor: pointer; }
+.cover-k { font-size: 13px; color: #8e8e93; }
+
+/* поворот */
+body.landscape .rotate { display: flex; position: fixed; inset: 0; z-index: 100; background: #000; color: #fff; align-items: center; justify-content: center; font: 17px/22px -apple-system, system-ui, sans-serif; text-align: center; padding: 24px; }
