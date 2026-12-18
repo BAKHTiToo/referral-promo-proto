@@ -192,7 +192,8 @@
   const app = {
     stack: [], overlays: [], timers: [], stage: '1', device: null,
 
-    resolve(k) {
+    resolve(k) { const r = this._resolve(k); return (this.over && r && this.over[r]) || r; },
+    _resolve(k) {
       const st = FLOW.stages[this.stage] || {};
       if (k === '@main') return st.main;
       if (k === '@detail') return st.detail;
@@ -204,7 +205,7 @@
     },
 
     begin(start) {
-      this.stage = start.stage;
+      this.stage = start.stage; this.over = null;
       this.reset();
       const keys = start.stack.map(k => this.resolve(k)).filter(Boolean);
       this.startId = start.id;
@@ -224,13 +225,13 @@
       const cur = this.top();
       const kind = cur && this.kindOf(cur.key);
       this._prevStage = this.stage;
-      this.stage = s;
+      this.stage = s; this.over = null;
       this.closeAllOverlays(true);
       if (keepKind && cur) {
-        let target = this.resolve('@' + kind) || this.resolve('@main');
+        let target = kind === 'bank' ? '00' : (this.resolve('@' + kind) || this.resolve('@main'));
         if (kind === 'history') { const prevSt = FLOW.stages[this._prevStage] || {}; const tab = Object.keys(prevSt.history || {}).find(t => prevSt.history[t] === cur.key); const h = (FLOW.stages[s] || {}).history || {}; if (tab && h[tab]) target = h[tab]; }
         // стек: главный банка → главный рефералки → текущий
-        const base = ['00', this.resolve('@main')];
+        const base = target === '00' ? [] : ['00', this.resolve('@main')];
         this.reset();
         base.forEach(k => { if (k !== target) this.stack.push({ key: k, el: null }); });
         this.show(target, 'fade');
@@ -273,6 +274,8 @@
       if (prev && prev.el) { const pel = prev.el; animate(pel, el, tr).then(() => pel.remove()); prev.el = null; }
       if (opts.replace && prev) this.stack[this.stack.length - 1] = { key, el };
       else this.stack.push({ key, el });
+      const pm = (FLOW.promote || {})[key];
+      if (pm) { this.over = Object.assign(this.over || {}, pm); this.stack.forEach((s, i) => { if (i < this.stack.length - 1 && pm[s.key]) s.key = pm[s.key]; }); this.stack = this.stack.filter((s, i, a) => i === 0 || s.key !== a[i - 1].key); }
       this.armTimers(el);
       syncUrl(key);
       syncPanel();
@@ -288,7 +291,7 @@
       addModeratorZone(el);
       this.device.querySelector('.stage').appendChild(el);
       if (prev.scroll) el.querySelectorAll('.scroller, .vscroll').forEach((s, i) => { if (prev.scroll[i]) s.scrollTop = prev.scroll[i]; });
-      animate(cur.el, el, 'pushback').then(() => cur.el && cur.el.remove());
+      if (cur.el) animate(cur.el, el, 'pushback').then(() => cur.el && cur.el.remove()); else el.classList.add('instant');
       prev.el = el;
       if (prev.reopen) {
         // пришли из шторки — шторка остаётся раскрытой, как была
@@ -352,7 +355,7 @@
       const cur = this.top();
       if (key && cur && key === cur.key) return;
       if (key) return this.show(key, 'none', { replace: true });
-      toast('В этой вкладке пока ничего нет');
+      // 18.12: своего текста не показываем — у вкладки без кадра просто ничего не происходит
     },
 
     run(actions, srcEl) {
@@ -371,12 +374,15 @@
           const cur = this.top();
           if (cur && cur.el && !a.keep) cur.scroll = [...cur.el.querySelectorAll('.scroller, .vscroll')].map(s => s.scrollTop);
           if (cur && !a.keep) cur.reopen = this.overlays.length ? this.overlays.map(o => o._key) : null;
-          if (k === '00' || k === this.resolve('@main')) {
-            // возврат на уже открытый экран стека — как «назад»
+          {
+            // возврат на экран, который уже есть в стеке, — как «назад» до него (18.12: без петель 08 → история → 08 → история)
             const idx = this.stack.findIndex(s => s.key === k);
-            if (idx >= 0 && idx === this.stack.length - 2 && !this.overlays.length) return this.back();
+            if (idx >= 0 && idx < this.stack.length - 1 && !this.overlays.length && !a.keep) {
+              const topS = this.stack.pop(); this.stack.splice(idx + 1); this.stack.push(topS);
+              return this.back();
+            }
           }
-          return this.show(k, a.tr || 'push', { keep: !!a.keep, replace: !!a.keep });
+          return this.show(k, a.tr || 'push', { keep: !!a.keep, replace: !!a.keep || this._timer });   // 18.12: переход по таймеру (загрузка → результат) не копит экраны в стеке
         }
       }
     },
@@ -384,8 +390,8 @@
     armTimers(el, layer) {
       for (const { el: node, h } of el._timers || []) {
         const t = setTimeout(() => {
-          if (node) { for (const a of h.do) if (a.hide) node.classList.add('gone'); const rest = h.do.filter(a => !a.hide); if (rest.length) this.run(rest, node); }
-          else this.run(h.do);
+          if (node) { for (const a of h.do) if (a.hide) node.classList.add('gone'); const rest = h.do.filter(a => !a.hide); if (rest.length) { this._timer = true; try { this.run(rest, node); } finally { this._timer = false; } } }
+          else { this._timer = true; try { this.run(h.do); } finally { this._timer = false; } }
         }, (h.t || 0) * 1000 + 300);
         if (layer) (layer._timers = layer._timers || []).push(t); else this.timers.push(t);
       }
@@ -406,7 +412,7 @@
 
   // модератор: тап по статус-бару (9:41) — следующий этап; на этапе 3 левая половина → финал А, правая → финал Б
   function addModeratorZone(el) {
-    if (document.body.classList.contains('phone')) return;
+    return;   // 18.12: смена этапа тапом по 9:41 убрана — путала респондентов (этап — только ссылкой &stage=)
     const z = document.createElement('div');
     z.className = 'mod-zone';
     z.title = 'Модератор: следующий этап';
@@ -464,7 +470,7 @@
     const name = (cur ? (META[cur.key] ? META[cur.key].name : cur.key) : '') + (app.overlays.length ? ' + ' + ((META[app.overlays[app.overlays.length - 1]._key] || {}).name || '') : '');
     document.querySelectorAll('.now').forEach(l => l.textContent = name);
     const t = document.querySelector('.pbar-task'); if (t) t.textContent = taskLabel(app.startId);
-    const r = document.querySelector('.pbar-r'); if (r) r.textContent = 'э' + (STAGE_NAME[app.stage] || app.stage);
+    const r = document.querySelector('.pbar-r'); if (r) r.textContent = '';
     const sn = document.querySelector('.m-stage-name'); if (sn) sn.textContent = (FLOW.stages[app.stage] || {}).label || '';
     b.classList.toggle('stage3', app.stage === '3');
     // цвет верха: системная полоска браузера сливается с шапкой экрана
@@ -508,32 +514,24 @@
     const body = document.body;
     if (q.get('ui') === '0') body.classList.add('clean');
     if (q.get('hints') === '1') body.classList.add('hints-on');
+    if (q.get('mod') !== '1') body.classList.add('no-mod');   // 18.12: блок «Для модератора» на телефоне — только по ссылке &mod=1
     const begin = s => { trace.first = null; trace.list = []; renderTrace(); app.begin(s); body.classList.remove('menu-open'); };
 
     // десктоп: панель слева
-    const list = document.querySelector('.starts'), extra = document.querySelector('.starts-extra');
-    const mTasks = document.querySelector('.m-tasks'), mExtra = document.querySelector('.m-extra');
-    for (const s of FLOW.starts) {
+    const list = document.querySelector('.starts');
+    const mTasks = document.querySelector('.m-tasks');
+    for (const s of FLOW.starts.filter(x => !x.extra)) {   // 18.12: в интерфейсе только три задания
       const b = document.createElement('button');
       b.innerHTML = '<b></b><span></span>';
-      b.querySelector('b').textContent = s.label; b.querySelector('span').textContent = s.hint || FLOW.stages[s.stage].label;
+      b.querySelector('b').textContent = taskLabel(s.id); b.querySelector('span').remove();   // 18.12: без подписей сценария — их видит респондент
       b.dataset.start = s.id;
       b.addEventListener('click', () => begin(s));
-      (s.extra ? extra : list).appendChild(b);
+      list.appendChild(b);
       // телефон: задания без подписей сценария; доп. старты — только в «Для модератора»
       const m = document.createElement('button'); m.type = 'button'; m.dataset.start = s.id;
-      m.textContent = s.extra ? s.label : taskLabel(s.id);
+      m.textContent = taskLabel(s.id);
       m.addEventListener('click', () => { begin(s); closeSheet(); });
-      (s.extra ? mExtra : mTasks).appendChild(m);
-    }
-    const stg = document.querySelector('.stages'), mStg = document.querySelector('.m-stages');
-    for (const [id, st] of Object.entries(FLOW.stages)) {
-      for (const box of [stg, mStg]) {
-        const b = document.createElement('button'); b.type = 'button';
-        b.textContent = STAGE_NAME[id] || id; b.title = st.label; b.dataset.stage = id;
-        b.addEventListener('click', () => app.setStage(id));
-        box.appendChild(b);
-      }
+      mTasks.appendChild(m);
     }
     document.querySelector('.menu-toggle').addEventListener('click', () => body.classList.toggle('menu-open'));
     const syncOpts = () => { document.querySelectorAll('.opt-hot').forEach(x => x.checked = body.classList.contains('show-hot')); document.querySelectorAll('.opt-hints').forEach(x => x.checked = body.classList.contains('hints-on')); };
@@ -549,8 +547,6 @@
     let modOpen = q.get('mod') === '1'; try { if (sessionStorage.getItem('protoMod') === '1') modOpen = true; } catch (e) { }
     setMod(modOpen);
     document.querySelector('.m-mod-toggle').addEventListener('click', () => setMod(!body.classList.contains('mod-open')));
-    document.querySelector('.m-next').addEventListener('click', () => { app.nextStage(); closeSheet(); });
-    document.querySelectorAll('.m-final button').forEach(b => b.addEventListener('click', () => { app.setStage(b.dataset.final); closeSheet(); }));
     document.querySelector('.m-copy').addEventListener('click', e => {
       const url = location.href.split('#')[0];
       const done = () => { e.target.textContent = 'Ссылка скопирована'; setTimeout(() => e.target.textContent = 'Скопировать ссылку на это состояние', 1500); };
@@ -591,14 +587,11 @@
       body.classList.add('flash'); setTimeout(() => body.classList.remove('flash'), 400);
     }, true);
 
-    // десктоп: клавиши 1/2/3 — задания, ← → — этап, H — зоны
+    // десктоп: клавиши 1/2/3 — задания, H — зоны
     document.addEventListener('keydown', e => {
       if (e.target.closest && e.target.closest('input, textarea')) return;
       const z = FLOW.starts.find(s => s.id === 'z' + e.key);
       if (z) return begin(z);
-      const order = Object.keys(FLOW.stages), i = order.indexOf(app.stage);
-      if (e.key === 'ArrowRight' && i < order.length - 1) app.setStage(order[i + 1]);
-      if (e.key === 'ArrowLeft' && i > 0) app.setStage(order[i - 1]);
       if (e.key === 'h' || e.key === 'H' || e.key === 'р' || e.key === 'Р') { body.classList.toggle('show-hot'); syncOpts(); }
       if (e.key === 'Escape') { if (body.classList.contains('msheet-open')) closeSheet(); else app.back(); }
     });

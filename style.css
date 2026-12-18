@@ -154,3 +154,6 @@ body.phone.cover-on .cover, body.cover-on .cover { display: flex; position: fixe
 
 /* поворот */
 body.landscape .rotate { display: flex; position: fixed; inset: 0; z-index: 100; background: #000; color: #fff; align-items: center; justify-content: center; font: 17px/22px -apple-system, system-ui, sans-serif; text-align: center; padding: 24px; }
+
+/* 18.12: респондент видит только задания; «Для модератора» — по ссылке &mod=1 */
+.no-mod .m-mod-toggle, .no-mod .m-mod { display: none !important; }
