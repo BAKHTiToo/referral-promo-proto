@@ -157,3 +157,7 @@ body.landscape .rotate { display: flex; position: fixed; inset: 0; z-index: 100;
 
 /* 18.12: респондент видит только задания; «Для модератора» — по ссылке &mod=1 */
 .no-mod .m-mod-toggle, .no-mod .m-mod { display: none !important; }
+/* 18.12: волосяные серые полосы у низа шторок на 320/390/430 — щели между белыми слоями при дробном масштабе; под содержимым шторки — белая подложка (ниже скруглённого верха) */
+.overlay .sheet::before { content: ''; position: absolute; left: 0; right: 0; top: 40px; bottom: 0; background: #fff; }
+/* 18.12: на десктопе без &mod=1 — только задания (без зон, подсказок и следа тапов) */
+.no-mod .side .tools { display: none !important; }

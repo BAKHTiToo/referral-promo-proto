@@ -275,7 +275,7 @@
       if (opts.replace && prev) this.stack[this.stack.length - 1] = { key, el };
       else this.stack.push({ key, el });
       const pm = (FLOW.promote || {})[key];
-      if (pm) { this.over = Object.assign(this.over || {}, pm); this.stack.forEach((s, i) => { if (i < this.stack.length - 1 && pm[s.key]) s.key = pm[s.key]; }); this.stack = this.stack.filter((s, i, a) => i === 0 || s.key !== a[i - 1].key); }
+      if (pm) { this.over = Object.assign(this.over || {}, pm); this.stack.forEach((s, i) => { if (i < this.stack.length - 1 && pm[s.key]) s.key = pm[s.key]; }); this.stack = this.stack.filter((s, i, a) => i === a.length - 1 || s.key !== a[i + 1].key); }   // из дублей остаётся верхний (у него живой элемент)
       this.armTimers(el);
       syncUrl(key);
       syncPanel();
